@@ -70,7 +70,21 @@ function envWithPassword(opts: WorkboardOptions, urlFile: string): NodeJS.Proces
   if (opts.password !== undefined) {
     env.SSHX_BOARD_PASSWORD = opts.password;
   }
+  // Friend-house / oracle-menu: pass board shell through env for child tooling
+  const boardShell = process.env.SSHX_BOARD_SHELL?.trim();
+  if (boardShell) {
+    env.SSHX_BOARD_SHELL = boardShell;
+  }
   return env;
+}
+
+/** Append --shell for oracle-menu board sessions (Bo pack v0.2). */
+function withBoardShellArgs(args: string[]): string[] {
+  const boardShell = process.env.SSHX_BOARD_SHELL?.trim();
+  if (boardShell) {
+    return [...args, "--shell", boardShell];
+  }
+  return args;
 }
 
 function validateSourceDir(sourceDir: string): void {

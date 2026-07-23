@@ -1,0 +1,278 @@
+#!/usr/bin/env bash
+# Friend-house Oracle menu (simplified ORACLE COUNCIL).
+#
+# Install:
+#   cp templates/friend-house/oracle-menu.sh.template ~/oracle-menu.sh
+#   chmod +x ~/oracle-menu.sh
+#   # edit HOUSE_NAME / NODE_IP / AGENT_HINTS below
+#
+# Do not copy a full fleet LXC menu — keep this short for YOUR house only.
+
+set -u
+
+# ── Placeholders (edit these) ───────────────────────────────────────────────
+HOUSE_NAME="{{HOUSE_NAME}}"          # e.g. white · boom · my-lab
+NODE_IP="{{NODE_IP}}"                # e.g. 100.x.y.z or leave blank to auto
+# AGENT_HINTS: space-separated "label:tmux-session" pairs (numbered 1..N)
+# Example: "claude:claude-main grok:02-gmlab hermes:boom-hermes"
+AGENT_HINTS="{{AGENT_HINTS}}"
+# ────────────────────────────────────────────────────────────────────────────
+
+R=$'\e[0m' B=$'\e[1m' D=$'\e[2m'
+CYAN=$'\e[38;5;51m' GREEN=$'\e[38;5;46m' YELLOW=$'\e[38;5;220m'
+GREY=$'\e[38;5;239m' WHITE=$'\e[97m' MAGENTA=$'\e[38;5;201m'
+
+export TERM="${TERM:-xterm-256color}"
+export PATH="${HOME}/.local/bin:/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin:${PATH:-}"
+TMUX_BIN="${TMUX_BIN:-$(command -v tmux 2>/dev/null || echo tmux)}"
+
+# ── Portable helpers (Linux + macOS / Darwin) ───────────────────────────────
+os_name() {
+  uname -s 2>/dev/null || echo unknown
+}
+
+host_label() {
+  hostname -s 2>/dev/null || hostname 2>/dev/null || echo host
+}
+
+detect_ip() {
+  local ip=""
+  if [[ -n "${NODE_IP}" && "${NODE_IP}" != "{{NODE_IP}}" && "${NODE_IP}" != "" ]]; then
+    printf '%s' "$NODE_IP"
+    return
+  fi
+  ip=$(tailscale ip -4 2>/dev/null | head -1 || true)
+  if [[ -z "$ip" ]]; then
+    case "$(os_name)" in
+      Darwin)
+        ip=$(ipconfig getifaddr en0 2>/dev/null || ipconfig getifaddr en1 2>/dev/null || true)
+        ;;
+      *)
+        ip=$(hostname -I 2>/dev/null | awk '{print $1}')
+        [[ -z "$ip" ]] && ip=$(ip -4 route get 1.1.1.1 2>/dev/null | awk '/src/{print $7; exit}')
+        ;;
+    esac
+  fi
+  printf '%s' "${ip:-unknown}"
+}
+
+cpu_load() {
+  case "$(os_name)" in
+    Darwin)
+      # sysctl vm.loadavg → "{ 1.23 1.10 0.98 }"
+      sysctl -n vm.loadavg 2>/dev/null | awk '{printf "%s %s %s", $2, $3, $4}'
+      ;;
+    *)
+      if [[ -r /proc/loadavg ]]; then
+        awk '{printf "%s %s %s", $1, $2, $3}' /proc/loadavg
+      else
+        uptime 2>/dev/null | sed -n 's/.*load average[s]*: //p' | tr -d ','
+      fi
+      ;;
+  esac
+}
+
+mem_summary() {
+  case "$(os_name)" in
+    Darwin)
+      # free-ish estimate from vm_stat
+      vm_stat 2>/dev/null | awk '
+        /Pages free/ {f=$3}
+        /Pages active/ {a=$3}
+        /Pages inactive/ {i=$3}
+        /Pages speculative/ {s=$3}
+        /page size of/ {ps=$8}
+        END {
+          gsub(/\./,"",f); gsub(/\./,"",a); gsub(/\./,"",i); gsub(/\./,"",s)
+          if (ps == "" || ps+0 == 0) ps=4096
+          free=(f+0)*ps/1024/1024/1024
+          used=((a+0)+(i+0)+(s+0))*ps/1024/1024/1024
+          printf "%.1fG used · %.1fG free", used, free
+        }'
+      ;;
+    *)
+      free -h 2>/dev/null | awk '/Mem:/{printf "%s used / %s", $3, $2}'
+      ;;
+  esac
+}
+
+disk_summary() {
+  df -h / 2>/dev/null | awk 'NR==2{printf "%s used / %s (%s)", $3, $2, $5}'
+}
+
+uptime_short() {
+  case "$(os_name)" in
+    Darwin)
+      uptime 2>/dev/null | sed 's/.*up //;s/, [0-9]* user.*//;s/, load.*//'
+      ;;
+    *)
+      uptime -p 2>/dev/null | sed 's/up //' || uptime 2>/dev/null | sed 's/.*up //;s/,.*//'
+      ;;
+  esac
+}
+
+tmux_session_alive() {
+  "$TMUX_BIN" has-session -t "$1" 2>/dev/null
+}
+
+# Parse AGENT_HINTS → parallel arrays LABELS[] SESSIONS[]
+build_agents() {
+  LABELS=()
+  SESSIONS=()
+  local raw="${AGENT_HINTS}"
+  # Strip unfilled placeholder
+  if [[ -z "$raw" || "$raw" == "{{AGENT_HINTS}}" ]]; then
+    # Discover live tmux sessions (skip numeric-only noise)
+    local s
+    while IFS= read -r s; do
+      [[ -z "$s" ]] && continue
+      LABELS+=("$s")
+      SESSIONS+=("$s")
+    done < <("$TMUX_BIN" list-sessions -F '#{session_name}' 2>/dev/null)
+    return
+  fi
+  local item label sess
+  for item in $raw; do
+    if [[ "$item" == *:* ]]; then
+      label="${item%%:*}"
+      sess="${item#*:}"
+    else
+      label="$item"
+      sess="$item"
+    fi
+    LABELS+=("$label")
+    SESSIONS+=("$sess")
+  done
+}
+
+attach_session() {
+  local target="$1"
+  if ! tmux_session_alive "$target"; then
+    printf '  %soffline:%s no tmux session %s\n' "$YELLOW" "$R" "$target"
+    printf '  %stry:%s tmux new -s %s   or start your agent launcher\n' "$D" "$R" "$target"
+    pause
+    return 1
+  fi
+  if [[ -n "${TMUX:-}" ]]; then
+    "$TMUX_BIN" switch-client -t "$target"
+  else
+    exec "$TMUX_BIN" attach-session -t "$target"
+  fi
+}
+
+pause() {
+  printf '\n%s[Enter to continue]%s ' "$D" "$R"
+  read -r _ || true
+}
+
+show_header() {
+  local host ip load mem disk up kernel agents_n
+  host=$(host_label)
+  ip=$(detect_ip)
+  load=$(cpu_load)
+  mem=$(mem_summary)
+  disk=$(disk_summary)
+  up=$(uptime_short)
+  kernel=$(uname -r 2>/dev/null)
+  agents_n=$("$TMUX_BIN" list-sessions 2>/dev/null | wc -l | tr -d ' ')
+
+  clear 2>/dev/null || printf '\033c'
+  printf '\n'
+  printf '   %s%sΨ O R A C L E   C O U N C I L%s  %s│  HOUSE: %s%s%s  %s· friend pack v0.2%s\n' \
+    "$CYAN" "$B" "$R" "$D" "$WHITE" "$B" "$HOUSE_NAME" "$D" "$R"
+  printf '   %s────────────────────────────────────────────────────────────────────────%s\n' "$GREY" "$R"
+  printf '\n'
+  printf '   %sSystem Identity%s                         %sResource Monitoring%s\n' "$CYAN" "$R" "$CYAN" "$R"
+  printf '   %s─────────────────────────────────────   ────────────────────────────────%s\n' "$GREY" "$R"
+  printf '   %-8s : %s%-26s%s   %-8s : %s%-26s%s\n' \
+    "User" "$WHITE" "$(whoami)@$host" "$R" "OS" "$WHITE" "$(os_name) $(uname -m 2>/dev/null)" "$R"
+  printf '   %-8s : %s%-26s%s   %-8s : %s%-26s%s\n' \
+    "Host IP" "$WHITE" "$ip" "$R" "Kernel" "$WHITE" "$kernel" "$R"
+  printf '   %-8s : %s%-26s%s   %-8s : %s%-26s%s\n' \
+    "Uptime" "$WHITE" "${up:-?}" "$R" "Memory" "$WHITE" "${mem:-?}" "$R"
+  printf '   %-8s : %s%-26s%s   %-8s : %s%-26s%s\n' \
+    "Tmux" "$WHITE" "${agents_n:-0} sessions" "$R" "Disk /" "$WHITE" "${disk:-?}" "$R"
+  printf '   %-8s : %s%-26s%s   %-8s : %s%-26s%s\n' \
+    "Load" "$WHITE" "${load:-?}" "$R" "TERM" "$WHITE" "${TERM:-?}" "$R"
+  printf '   %s────────────────────────────────────────────────────────────────────────%s\n' "$GREY" "$R"
+  printf '\n'
+}
+
+show_menu() {
+  local i n status
+  n=${#LABELS[@]}
+
+  printf '   %s─── AGENT SEATS (number = attach tmux) ────────────────────────────────%s\n' "$CYAN" "$R"
+  if (( n == 0 )); then
+    printf '   %s(no agents configured — set AGENT_HINTS or start tmux sessions)%s\n' "$D" "$R"
+  else
+    for ((i = 0; i < n; i++)); do
+      if tmux_session_alive "${SESSIONS[$i]}"; then
+        status="${GREEN}[live]${R}"
+      else
+        status="${GREY}[off]${R}"
+      fi
+      printf '   %s[%d]%s  %-20s  %s  %s→ %s%s\n' \
+        "$B" "$((i + 1))" "$R" "${LABELS[$i]}" "$status" "$D" "${SESSIONS[$i]}" "$R"
+    done
+  fi
+  printf '\n'
+  printf '   %s─── HOUSE ─────────────────────────────────────────────────────────────%s\n' "$CYAN" "$R"
+  printf '   %-28s %-28s\n' "[T]  tmux list-sessions" "[H]  health (board)"
+  printf '   %-28s %-28s\n' "[0]  bash prompt" "[Q]  quit menu"
+  printf '\n'
+  printf '   %sEdit AGENT_HINTS in ~/oracle-menu.sh to pin seats for this house.%s\n' "$D" "$R"
+  printf '\n'
+}
+
+board_health() {
+  local code
+  code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 2 http://127.0.0.1:3457/api/healthz 2>/dev/null || echo "err")
+  printf '   board healthz : %s\n' "$code"
+  if command -v maw >/dev/null 2>&1; then
+    maw board status 2>/dev/null | head -20 || true
+  fi
+  pause
+}
+
+main_loop() {
+  build_agents
+  local choice n
+  n=${#LABELS[@]}
+  while true; do
+    show_header
+    show_menu
+    printf '   %sselect>%s ' "$MAGENTA" "$R"
+    IFS= read -r choice || choice=q
+    choice=$(printf '%s' "$choice" | tr '[:upper:]' '[:lower:]' | tr -d ' ')
+    case "$choice" in
+      q|quit|exit)
+        return 0
+        ;;
+      0|bash|sh)
+        printf '%s→ bash (exit returns to menu via shell loop)%s\n' "$D" "$R"
+        bash -i
+        ;;
+      t|tmux)
+        "$TMUX_BIN" list-sessions 2>/dev/null || printf '  (no sessions)\n'
+        pause
+        ;;
+      h|health)
+        board_health
+        ;;
+      '' )
+        continue
+        ;;
+      * )
+        if [[ "$choice" =~ ^[0-9]+$ ]] && (( choice >= 1 && choice <= n )); then
+          attach_session "${SESSIONS[$((choice - 1))]}"
+        else
+          printf '  %sunknown:%s %s\n' "$YELLOW" "$R" "$choice"
+          sleep 0.8
+        fi
+        ;;
+    esac
+  done
+}
+
+main_loop

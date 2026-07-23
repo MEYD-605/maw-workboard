@@ -31,6 +31,16 @@ maw board
 > **Devs** (have node + cargo): build from source instead —
 > `git clone https://github.com/MEYD-605/maw-ssh && cd maw-ssh && bun install && cd .. && maw board install --source ./maw-ssh`
 
+## Friend house pack (board + menu)
+
+Templates for friends installing **Oracle Board + oracle menu** as a complete house pack (pack v0.2):
+
+- board shell loop (`sshx-shell.sh`) — keeps the web terminal on the menu
+- simplified **ORACLE COUNCIL** menu (`oracle-menu.sh.template`)
+- serve env notes (`workboard-serve.env.example`)
+
+Install steps: **[templates/friend-house/INSTALL-FRIEND.md](./templates/friend-house/INSTALL-FRIEND.md)**.
+
 ## Status
 
 Implemented:
