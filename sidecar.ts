@@ -70,7 +70,21 @@ function envWithPassword(opts: WorkboardOptions, urlFile: string): NodeJS.Proces
   if (opts.password !== undefined) {
     env.SSHX_BOARD_PASSWORD = opts.password;
   }
+  // Friend-house / oracle-menu: pass board shell through env for child tooling
+  const boardShell = process.env.SSHX_BOARD_SHELL?.trim();
+  if (boardShell) {
+    env.SSHX_BOARD_SHELL = boardShell;
+  }
   return env;
+}
+
+/** Append --shell for oracle-menu board sessions (Bo pack v0.2). */
+function withBoardShellArgs(args: string[]): string[] {
+  const boardShell = process.env.SSHX_BOARD_SHELL?.trim();
+  if (boardShell) {
+    return [...args, "--shell", boardShell];
+  }
+  return args;
 }
 
 function validateSourceDir(sourceDir: string): void {
@@ -108,7 +122,7 @@ function resolveRuntime(opts: WorkboardOptions, origin: string, urlFile: string)
         join(sourceDir, "build"),
       ],
       clientCommand: "cargo",
-      clientArgs: [
+      clientArgs: withBoardShellArgs([
         "run",
         "--quiet",
         "-p",
@@ -119,7 +133,7 @@ function resolveRuntime(opts: WorkboardOptions, origin: string, urlFile: string)
         "--quiet",
         "--name",
         "Oracle Board",
-      ],
+      ]),
       serverFeatures,
     };
   }
@@ -153,13 +167,13 @@ function resolveRuntime(opts: WorkboardOptions, origin: string, urlFile: string)
       install.paths.buildDir,
     ],
     clientCommand: install.paths.client,
-    clientArgs: [
+    clientArgs: withBoardShellArgs([
       "--server",
       origin,
       "--quiet",
       "--name",
       "Oracle Board",
-    ],
+    ]),
     installDir: install.installDir,
     installRef: install.gitRef,
     serverFeatures: install.serverFeatures,
