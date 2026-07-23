@@ -5,7 +5,7 @@ export default definePlugin({
   "version": "0.1.0",
   "entry": "./index.ts",
   "sdk": "^1.0.0",
-  "description": "Manage the Oracle Workboard sidecar powered by the maw-ssh sshx fork.",
+  "description": "Manage the Oracle Workboard sidecar Oracle Board runtime (MEYD-605/maw-board; derived from sshx).",
   "author": "MEYD-605",
   "cli": {
     "command": "board",

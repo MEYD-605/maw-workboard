@@ -6,7 +6,7 @@
   "status": "scaffold",
   "category": "sidecar",
   "tags": ["workboard", "sshx", "terminal", "collaboration", "sidecar"],
-  "summary": "Manage the Oracle Workboard — a collaborative terminal & dashboard sidecar powered by the maw-ssh/sshx fork.",
+  "summary": "Manage the Oracle Workboard — a collaborative terminal & dashboard sidecar powered by the Oracle Board runtime (maw-board).",
   "description": "The workboard plugin wraps the MEYD-605/maw-ssh sidecar runtime, providing install, serve, status, and Android APK packaging commands through the maw CLI. It binds to a separate port (default :3457) so it never collides with maw-js itself.",
   "author": {
     "name": "MEYD-605",
@@ -77,7 +77,7 @@
   },
   "platforms": ["linux", "darwin"],
   "requirements": {
-    "sidecar": "MEYD-605/maw-ssh (sshx fork) source checkout",
+    "sidecar": "MEYD-605/Oracle Board runtime (maw-board) source checkout",
     "optional": [
       "Android SDK + JDK (for maw board apk)",
       "@nicolo-ribaudo/bubblewrap (for APK packaging)"
