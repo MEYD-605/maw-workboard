@@ -11,7 +11,7 @@ End-user guide for the Oracle Workboard plugin on **macOS** and **Linux**.
 | Requirement | Notes |
 |-------------|-------|
 | **maw-js** ≥ 1.1.0 | `maw --version` to verify |
-| **maw-ssh source** | Clone `MEYD-605/maw-ssh` (the sshx fork) |
+| **maw-ssh source** | Clone `MEYD-605/maw-board` (Oracle Board runtime) |
 | **Bun** ≥ 1.1 | Runtime for maw-js |
 
 Optional (APK packaging only):

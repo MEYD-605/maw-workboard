@@ -1,7 +1,7 @@
 # Oracle Workboard Plugin
 
 `maw board` manages the Oracle Workboard sidecar powered by the
-`MEYD-605/maw-ssh` sshx fork.
+`MEYD-605/maw-board` (Oracle Board runtime; derived from sshx).
 
 It keeps the workboard runtime outside maw-js, then gives maw a small control
 surface for installing, starting, stopping, inspecting, and password-gating the

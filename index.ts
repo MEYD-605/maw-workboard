@@ -3,7 +3,7 @@ import type { InvokeContext, InvokeResult } from "maw-js/plugin/types";
 export const command = {
   name: "rs",
   aliases: ["board", "workboard"],
-  description: "Manage the Oracle Workboard sidecar powered by the maw-ssh sshx fork.",
+  description: "Manage the Oracle Workboard sidecar Oracle Board runtime (MEYD-605/maw-board; derived from sshx).",
 };
 
 export default async function handler(ctx: InvokeContext): Promise<InvokeResult> {
