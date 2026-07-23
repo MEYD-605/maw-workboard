@@ -122,7 +122,7 @@ function resolveRuntime(opts: WorkboardOptions, origin: string, urlFile: string)
         join(sourceDir, "build"),
       ],
       clientCommand: "cargo",
-      clientArgs: [
+      clientArgs: withBoardShellArgs([
         "run",
         "--quiet",
         "-p",
@@ -133,7 +133,7 @@ function resolveRuntime(opts: WorkboardOptions, origin: string, urlFile: string)
         "--quiet",
         "--name",
         "Oracle Board",
-      ],
+      ]),
       serverFeatures,
     };
   }
@@ -167,13 +167,13 @@ function resolveRuntime(opts: WorkboardOptions, origin: string, urlFile: string)
       install.paths.buildDir,
     ],
     clientCommand: install.paths.client,
-    clientArgs: [
+    clientArgs: withBoardShellArgs([
       "--server",
       origin,
       "--quiet",
       "--name",
       "Oracle Board",
-    ],
+    ]),
     installDir: install.installDir,
     installRef: install.gitRef,
     serverFeatures: install.serverFeatures,
