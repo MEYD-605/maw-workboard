@@ -37,3 +37,14 @@ export default async function handler(ctx: InvokeContext): Promise<InvokeResult>
     console.error = origError;
   }
 }
+
+if (import.meta.main) {
+  const realLog = console.log.bind(console);
+  const realErr = console.error.bind(console);
+  const args = process.argv.slice(2);
+  const result = await handler({ source: "cli", args, writer: (...a: unknown[]) => realLog(...a) } as InvokeContext);
+  if (!result.ok) {
+    realErr(result.error || "maw board failed");
+    process.exit(1);
+  }
+}

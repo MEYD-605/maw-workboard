@@ -67,6 +67,9 @@ interface WorkboardRuntime {
 
 function envWithPassword(opts: WorkboardOptions, urlFile: string): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = { ...process.env, SSHX_ORACLE_URL_FILE: urlFile };
+  // Board PTY is not a tmux client. Drop inherited TMUX so oracle-menu
+  // attach-session works after reboot (parent is often a Hermes tmux pane).
+  delete env.TMUX;
   if (opts.password !== undefined) {
     env.SSHX_BOARD_PASSWORD = opts.password;
   }
